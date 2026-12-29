@@ -120,7 +120,7 @@ class JSONLexer(Lexer):  # type: ignore[misc]
         self.lineno += tok.value.count('\n')
         return tok
 
-    @_("[\u0009\u000A\u000B\u000C\u000D\u0020\u00A0\u2028\u2029\ufeff]+")
+    @_(r"[\u0009\u000A\u000B\u000C\u000D\p{Zs}\u2028\u2029\ufeff]+")
     def WHITESPACE(self, tok: JSON5Token) -> JSON5Token:
         self.lineno += tok.value.count('\n')
         return tok
