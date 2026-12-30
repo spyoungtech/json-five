@@ -2,8 +2,11 @@ import json
 import math
 from io import StringIO
 
+import pytest
+
 from json5 import dump
 from json5 import dumps
+from json5.dumper import DefaultDumper
 from json5.dumper import ModelDumper
 from json5.model import Integer
 from json5.model import UnaryOp
@@ -66,3 +69,20 @@ def test_dump_file():
     dump("foo", f)
     f.seek(0)
     assert f.read() == '"foo"'
+
+
+def test_reuse_default_dumper_for_file_output():
+    dumper = DefaultDumper()
+    dumper.env.indent = 2
+    for obj in [{'a': [1, 2]}, {'b': 3}]:
+        output = StringIO()
+        dump(obj, output, dumper=dumper)
+        assert output.getvalue() == json.dumps(obj, indent=2)
+
+
+def test_reuse_default_dumper_after_error():
+    dumper = DefaultDumper()
+    dumper.env.indent = 2
+    with pytest.raises(NotImplementedError):
+        dumps([object()], dumper=dumper)
+    assert dumps([1], dumper=dumper) == json.dumps([1], indent=2)

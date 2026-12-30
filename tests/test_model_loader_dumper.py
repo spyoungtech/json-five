@@ -36,6 +36,13 @@ def test_round_trip_model_load_dump(json_string):
     assert dumps(loads(json_string, loader=ModelLoader()), dumper=ModelDumper()) == json_string
 
 
+def test_reuse_model_dumper_for_multiple_documents():
+    dumper = ModelDumper()
+    for source in ['{a: [1, 2], /* comment */ b: 3}', '{}', ' [true, false] ']:
+        model = loads(source, loader=ModelLoader())
+        assert dumps(model, dumper=dumper) == source
+
+
 def test_object_load_with_line_comment():
     json_string = """{ // line comment
     "foo": "bar"
