@@ -157,14 +157,15 @@ class DefaultLoader(LoaderBase):
     @to_python(JSONObject)
     def json_object_to_python(self, node: JSONObject) -> typing.Any:
         logger.debug('json_object_to_python evaluating node %r', node)
+        if self.env.object_pairs_hook is not None:
+            pairs = [(self.load(pair.key), self.load(pair.value)) for pair in node.key_value_pairs]
+            return self.env.object_pairs_hook(pairs)
         d = {}
         for key_value_pair in node.key_value_pairs:
             key = self.load(key_value_pair.key)
             value = self.load(key_value_pair.value)
             d[key] = value
-        if self.env.object_pairs_hook:
-            return self.env.object_pairs_hook(list(d.items()))
-        elif self.env.object_hook:
+        if self.env.object_hook:
             return self.env.object_hook(d)
         else:
             return d

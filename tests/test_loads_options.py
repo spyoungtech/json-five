@@ -76,3 +76,15 @@ def test_object_pairs_hook():
     result = json5.loads(json_string, object_pairs_hook=true_object_pair_hook)
     assert result == json.loads(json_string, object_pairs_hook=true_object_pair_hook)
     assert all(value is True for key, value in result.items())
+
+
+def test_object_pairs_hook_preserves_duplicate_keys_and_takes_precedence():
+    source = '{"a": 1, "b": {"x": 2, "x": 3}, "a": 4}'
+    result = json5.loads(source, object_pairs_hook=list, object_hook=true_object_hook)
+    assert result == json.loads(source, object_pairs_hook=list)
+    assert json5.loads(source) == json.loads(source)
+
+
+def test_object_pairs_hook_after_identifier_conversion():
+    source = '{A: 1, "a": 2}'
+    assert json5.loads(source, parse_json5_identifiers=str.lower, object_pairs_hook=list) == [('a', 1), ('a', 2)]
