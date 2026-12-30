@@ -52,10 +52,13 @@ def dump(obj: Any, f: typing.TextIO, **kwargs: Any) -> int:
 
 
 def dumps(obj: Any, dumper: BaseDumper | None = None, indent: int = 0) -> str:
-    env = Environment()
-    env.indent = indent
     if dumper is None:
-        dumper = DefaultDumper(env=env)
+        dumper = DefaultDumper()
+        dumper.env.indent = indent
+    else:
+        # Start a new document without discarding the dumper's configuration.
+        dumper.env.outfile = io.StringIO()
+        dumper.env.indent_level = 0
     dumper.dump(obj)
     dumper.env.outfile.seek(0)
     ret: str = dumper.env.outfile.read()
