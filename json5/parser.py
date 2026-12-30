@@ -3,6 +3,7 @@ from __future__ import annotations
 import ast
 import sys
 import typing
+import warnings
 from functools import lru_cache
 from typing import Any
 from typing import Literal
@@ -502,23 +503,30 @@ class JSONParser(Parser):  # type: ignore[misc]
     def number(self, p: T_NumberProduction) -> Integer:
         return Integer(p[0], is_hex=True, tok=p._slice[0])
 
-    @_('DOUBLE_QUOTE_STRING')
-    def double_quoted_string(self, p: T_StringTokenProduction) -> DoubleQuotedString:
-        raw_value = p[0]
-        contents = raw_value[1:-1]
-        terminator_in_string = re.search(r'(?<!\\)([\u000D\u2028\u2029]|(?<!\r)\n)', contents)
-        if terminator_in_string:
-            end = terminator_in_string.span()[0]
-            before_terminator = terminator_in_string.string[:end]
+    def _string_contents(self, p: T_StringTokenProduction) -> str:
+        def handle_terminator(match: re.Match[str]) -> str:
+            text = match.group(0)
+            if text == '\\\\':
+                return text  # An escaped backslash cannot start a continuation.
+            if text.startswith('\\'):
+                return ''
+            if text in ('\u2028', '\u2029'):
+                warnings.warn('Unescaped line or paragraph separator in JSON5 string')
+                return text
             tok = p._slice[0]
-            pos = tok.index + len(before_terminator)
+            pos = tok.index + match.start()
             doc = tok.doc
             lineno = doc.count('\n', 0, pos) + 1
             colno = pos - doc.rfind('\n', 0, pos) + 1
             index = pos + 1
             errmsg = f"Illegal line terminator (line {lineno} column {colno} (char {index}) without continuation"
-            self.errors.append(JSON5DecodeError(errmsg, tok))
-        contents = re.sub(r'\\(\r\n|[\u000A\u000D\u2028\u2029])', '', contents)
+            raise JSON5DecodeError(errmsg, tok)
+
+        contents = p[0][1:-1]
+        try:
+            contents = re.sub(r'\\\\|\\?(?:\r\n|[\r\n\u2028\u2029])', handle_terminator, contents)
+        except JSON5DecodeError as exc:
+            self.errors.append(exc)
         try:
             contents = re.sub(r'(\\x[a-fA-F0-9]{0,2}|\\u[0-9a-fA-F]{4})', latin_unicode_escape_replace, contents)
         except JSON5DecodeError as exc:
@@ -527,34 +535,15 @@ class JSONParser(Parser):  # type: ignore[misc]
             contents = re.sub(r'\\(0\d|.)', replace_escape_literals, contents)
         except JSON5DecodeError as exc:
             self.errors.append(JSON5DecodeError(exc.args[0], p._slice[0]))
-        return DoubleQuotedString(contents, raw_value=raw_value, tok=p._slice[0])
+        return contents
+
+    @_('DOUBLE_QUOTE_STRING')
+    def double_quoted_string(self, p: T_StringTokenProduction) -> DoubleQuotedString:
+        return DoubleQuotedString(self._string_contents(p), raw_value=p[0], tok=p._slice[0])
 
     @_("SINGLE_QUOTE_STRING")
     def single_quoted_string(self, p: T_StringTokenProduction) -> SingleQuotedString:
-        raw_value = p[0]
-        contents = raw_value[1:-1]
-        terminator_in_string = re.search(r'(?<!\\)([\u000D\u2028\u2029]|(?<!\r)\n)', contents)
-        if terminator_in_string:
-            end = terminator_in_string.span()[0]
-            before_terminator = terminator_in_string.string[:end]
-            tok = p._slice[0]
-            pos = tok.index + len(before_terminator)
-            doc = tok.doc
-            lineno = doc.count('\n', 0, pos) + 1
-            colno = pos - doc.rfind('\n', 0, pos) + 1
-            index = pos + 1
-            errmsg = f"Illegal line terminator (line {lineno} column {colno} (char {index}) without continuation"
-            self.errors.append(JSON5DecodeError(errmsg, tok))
-        contents = re.sub(r'\\(\r\n|[\u000A\u000D\u2028\u2029])', '', contents)
-        try:
-            contents = re.sub(r'(\\x[a-fA-F0-9]{0,2}|\\u[0-9a-fA-F]{4})', latin_unicode_escape_replace, contents)
-        except JSON5DecodeError as exc:
-            self.errors.append(JSON5DecodeError(exc.args[0], p._slice[0]))
-        try:
-            contents = re.sub(r'\\(0\d|.)', replace_escape_literals, contents)
-        except JSON5DecodeError as exc:
-            self.errors.append(JSON5DecodeError(exc.args[0], p._slice[0]))
-        return SingleQuotedString(contents, raw_value=raw_value, tok=p._slice[0])
+        return SingleQuotedString(self._string_contents(p), raw_value=p[0], tok=p._slice[0])
 
     @_('double_quoted_string', 'single_quoted_string')
     def string(self, p: T_StringProduction) -> SingleQuotedString | DoubleQuotedString:

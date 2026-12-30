@@ -241,3 +241,16 @@ def test_object_expecting_key_or_brace_trailing_comma():
     with pytest.raises(JSON5DecodeError) as exc_info:
         loads(json_string)
     assert 'RBRACE or key' in str(exc_info.value)
+
+
+@pytest.mark.parametrize('terminator', ['\r', '\n', '\r\n'])
+@pytest.mark.parametrize('quote', ['"', "'"])
+def test_unescaped_newline_in_string(quote, terminator):
+    with pytest.raises(JSON5DecodeError, match='Illegal line terminator'):
+        loads(f'{quote}a{terminator}b{quote}')
+
+
+def test_only_first_unescaped_newline_reported_per_string():
+    with pytest.raises(JSON5DecodeError) as exc_info:
+        loads('"a\nb\nc\nd"')
+    assert str(exc_info.value).count('Illegal line terminator') == 1

@@ -157,3 +157,29 @@ def test_load_empty_object_with_comments():
 def test_load_empty_array_with_comments():
     json_string = "[ // foo \n]"
     assert dumps(loads(json_string, loader=ModelLoader()), dumper=ModelDumper()) == json_string
+
+
+@pytest.mark.parametrize('terminator', ['\r', '\n', '\r\n', '\u2028', '\u2029'])
+def test_line_comment_ends_before_next_element(terminator):
+    source = f'[1, // note{terminator}2\n]'
+    assert loads(source) == [1, 2]
+    model = loads(source, loader=ModelLoader())
+    assert len(model.value.values) == 2
+    assert dumps(model, dumper=ModelDumper()) == source
+
+
+@pytest.mark.parametrize('quote', ['"', "'"])
+@pytest.mark.parametrize('separator', ['\u2028', '\u2029'])
+def test_unescaped_separator_in_string(quote, separator):
+    source = f'{quote}a{separator}b{quote}'
+    with pytest.warns(UserWarning, match='Unescaped'):
+        assert loads(source) == f'a{separator}b'
+    with pytest.warns(UserWarning, match='Unescaped'):
+        model = loads(source, loader=ModelLoader())
+    assert dumps(model, dumper=ModelDumper()) == source
+
+
+@pytest.mark.parametrize('separator', ['\u2028', '\u2029'])
+def test_escaped_backslash_before_separator(separator):
+    with pytest.warns(UserWarning, match='Unescaped'):
+        assert loads(f'"a\\\\{separator}b"') == f'a\\{separator}b'

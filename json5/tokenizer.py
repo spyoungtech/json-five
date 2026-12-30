@@ -113,7 +113,7 @@ class JSONLexer(Lexer):  # type: ignore[misc]
         self.lineno += tok.value.count('\n')
         return tok
 
-    LINE_COMMENT = r"//[^\n]*"
+    LINE_COMMENT = r"//[^\r\n\u2028\u2029]*"
 
     @_(r'/\*((.|\n))*?\*/')
     def BLOCK_COMMENT(self, tok: JSON5Token) -> JSON5Token:
